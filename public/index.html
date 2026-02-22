@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard Financeiro Profissional</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* CSS: Responsável pelo visual (Estilização) */
+        body { font-family: 'Segoe UI', sans-serif; max-width: 500px; margin: 20px auto; padding: 20px; background-color: #f8f9fa; }
+        
+        .dashboard { 
+            background: white; padding: 20px; border-radius: 12px; 
+            display: flex; justify-content: space-between; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; 
+        }
+
+        .chart-container { 
+            background: white; padding: 15px; border-radius: 12px; 
+            margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: 250px; 
+        }
+
+        input, select, button { 
+            display: block; width: 100%; margin-bottom: 12px; 
+            padding: 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px;
+        }
+
+        button { background-color: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:hover { background-color: #0056b3; }
+
+        .card { 
+            background: white; padding: 15px; margin-top: 10px; 
+            border-radius: 8px; display: flex; justify-content: space-between;
+            align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        /* Cores dinâmicas para indicar tipo de transação */
+        .income { border-left: 6px solid #28a745; }
+        .outcome { border-left: 6px solid #dc3545; }
+    </style>
+</head>
+<body>
+
+    <h1>📊 Meu Dashboard</h1>
+    
+    <div class="dashboard">
+        <div><small>Ganhos</small><br><strong id="total-entradas" style="color: green;">R$ 0</strong></div>
+        <div><small>Gastos</small><br><strong id="total-saidas" style="color: red;">R$ 0</strong></div>
+        <div><small>Saldo</small><br><strong id="saldo-total">R$ 0</strong></div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="meuGrafico"></canvas>
+    </div>
+
+    <input type="text" id="desc" placeholder="O que você comprou?">
+    <input type="number" id="val" placeholder="Valor R$">
+    <select id="tipo">
+        <option value="income">Entrada (+)</option>
+        <option value="outcome">Saída (-)</option>
+    </select>
+    <button onclick="salvar()">Adicionar à Lista</button>
+
+    <div id="lista"></div>
+
+    <script>
+        let meuGrafico; // Variável global para gerenciar a instância do gráfico
+
+        /**
+         * FUNÇÃO: Carregar dados da API e atualizar a tela
+         */
+        async function carregar() {
+            // 1. Busca os dados no nosso Back-end (Node.js)
+            const res = await fetch('/transactions');
+            const dados = await res.json();
+            
+            let entradas = 0;
+            let saidas = 0;
+
+            // 2. Lógica de Processamento: Percorre cada item e soma os totais
+            dados.forEach(t => {
+                const valor = parseFloat(t.amount);
+                if (t.type === 'income') entradas += valor;
+                else saidas += valor;
+            });
+
+            // 3. Atualiza os textos de resumo na tela
+            document.getElementById('total-entradas').innerText = `R$ ${entradas.toFixed(2)}`;
+            document.getElementById('total-saidas').innerText = `R$ ${saidas.toFixed(2)}`;
+            document.getElementById('saldo-total').innerText = `R$ ${(entradas - saidas).toFixed(2)}`;
+
+            // 4. Chama a função que desenha o gráfico
+            atualizarGrafico(entradas, saidas);
+
+            // 5. Renderiza a lista de transações (do mais novo para o mais antigo)
+            const div = document.getElementById('lista');
+            div.innerHTML = dados.map(t => `
+                <div class="card ${t.type}">
+                    <span>${t.description}</span>
+                    <strong>R$ ${parseFloat(t.amount).toFixed(2)}</strong>
+                </div>
+            `).reverse().join('');
+        }
+
+        /**
+         * FUNÇÃO: Gerencia a biblioteca Chart.js para criar o visual
+         */
+        function atualizarGrafico(ent, sai) {
+            const ctx = document.getElementById('meuGrafico').getContext('2d');
+            
+            // Importante: Destrói o gráfico anterior antes de criar um novo (evita sobreposição)
+            if (meuGrafico) meuGrafico.destroy();
+
+            meuGrafico = new Chart(ctx, {
+                type: 'doughnut', // Tipo "Rosca"
+                data: {
+                    labels: ['Entradas', 'Saídas'],
+                    datasets: [{
+                        data: [ent, sai],
+                        backgroundColor: ['#28a745', '#dc3545'], // Verde e Vermelho
+                        hoverOffset: 4
+                    }]
+                },
+                options: { 
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        /**
+         * FUNÇÃO: Pega os dados do formulário e envia para o servidor
+         */
+        async function salvar() {
+            const description = document.getElementById('desc').value;
+            const amount = document.getElementById('val').value;
+            const type = document.getElementById('tipo').value;
+
+            // Validação simples: não deixa enviar campos vazios
+            if(!description || !amount) return alert("Preencha a descrição e o valor!");
+
+            // Envia os dados via método POST em formato JSON
+            await fetch('/transactions', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ description, amount, type })
+            });
+            
+            // Limpa os campos para a próxima digitação
+            document.getElementById('desc').value = '';
+            document.getElementById('val').value = '';
+            
+            // Recarrega tudo para mostrar o novo item e atualizar o gráfico
+            carregar(); 
+        }
+
+        // Inicia a aplicação buscando os dados logo que a página abre
+        carregar(); 
+    </script>
+</body>
+</html>
