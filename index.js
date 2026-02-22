@@ -53,8 +53,11 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Inicia o servidor na porta 3000
-const PORT = 3000;
+// O comando 'process.env.PORT' permite que o servidor na nuvem escolha a porta.
+// Se não houver uma porta definida pela nuvem, ele usa a 3000 (para o seu Termux).
+const PORT = process.env.PORT || 3000;
+
+// Mudamos de 'localhost' para '0.0.0.0' para que o site aceite conexões externas
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Servidor rodando em http://localhost:${PORT}`);
+    console.log(`Servidor rodando com sucesso na porta ${PORT}`);
 });
